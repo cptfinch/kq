@@ -6,6 +6,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Python 3.14 and 3.15 are tested in CI and listed as supported.
+
 ## [1.1.0] - 2026-11-27
 
 ### Removed
