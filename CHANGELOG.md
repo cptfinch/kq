@@ -7,7 +7,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- `KQ_CLUSTER` and `KQ_DATABASE` environment variables override the
+  config file's default cluster and database. `KQ_CLUSTER` takes a URL or a
+  named cluster from the config. The `--cluster`/`--database` flags still win.
+- Service principal login also takes a certificate (`AZURE_CLIENT_CERTIFICATE_PATH`)
+  as well as `AZURE_CLIENT_SECRET`; `kq auth status` says when it is in use.
+- `KQ_NO_PROMPT=1` marks a run as unattended.
 - Python 3.14 and 3.15 are tested in CI and listed as supported.
+
+### Changed
+- With no saved login and no terminal (cron, CI, a pipe, or `KQ_NO_PROMPT`),
+  `kq` now fails at once with what to do instead of waiting for a device code.
+- The auth record follows `XDG_CONFIG_HOME` like the rest of the config.
+
 
 ## [1.1.0] - 2026-11-27
 

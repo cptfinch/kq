@@ -62,6 +62,14 @@ clusters:
     database: devdb
 ```
 
+Environment variables override the file, so a shell, container or CI job can
+point `kq` somewhere else without editing it (flags still win over both):
+
+```bash
+export KQ_CLUSTER=prod                  # a URL, or a named cluster from the config
+export KQ_DATABASE=proddb
+```
+
 Configure via CLI:
 
 ```bash
@@ -140,9 +148,16 @@ kq "MyTable | take 5" -f csv      # CSV
 
 Supports (in priority order):
 
-1. **Service Principal** - Set `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`
+1. **Service Principal** - Set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_CLIENT_SECRET`
+   or `AZURE_CLIENT_CERTIFICATE_PATH`. Use this for cron, CI and agents: put the
+   values in a secrets manager and pass them in the environment, never in a file
+   in the repo.
 2. **Azure CLI** - Run `az login` first
 3. **Device Code** - Interactive browser login (tokens cached ~90 days)
+
+Unattended runs never wait for a device code. With no service principal, no
+`az` login and no saved device-code login, `kq` exits with an error when there is
+no terminal (or `KQ_NO_PROMPT=1` is set).
 
 ## Query Safety
 
