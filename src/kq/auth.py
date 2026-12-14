@@ -2,9 +2,9 @@
 
 import logging
 import os
+import shutil
 import sys
 from datetime import datetime
-from pathlib import Path
 
 # Suppress noisy azure-identity credential chain warnings
 logging.getLogger("azure.identity").setLevel(logging.ERROR)
@@ -12,16 +12,38 @@ logging.getLogger("azure.identity").setLevel(logging.ERROR)
 from azure.identity import (  # noqa: E402  (imported after logger is quieted)
     AuthenticationRecord,
     AzureCliCredential,
-    ClientSecretCredential,
     DeviceCodeCredential,
+    EnvironmentCredential,
     TokenCachePersistenceOptions,
 )
+
+from .config import CONFIG_DIR  # noqa: E402
 
 # Kusto scope
 KUSTO_SCOPE = "https://kusto.kusto.windows.net/.default"
 
 # Persistent auth record path — allows silent token refresh without re-prompting
-AUTH_RECORD_PATH = Path.home() / ".config" / "kq" / "auth_record.json"
+AUTH_RECORD_PATH = CONFIG_DIR / "auth_record.json"
+
+
+class AuthRequired(RuntimeError):
+    """No usable login and no one at a terminal to do a device-code login."""
+
+
+def service_principal_configured() -> bool:
+    """AZURE_CLIENT_ID + AZURE_TENANT_ID with a secret or a certificate."""
+    return bool(os.getenv("AZURE_CLIENT_ID") and os.getenv("AZURE_TENANT_ID") and (
+        os.getenv("AZURE_CLIENT_SECRET") or os.getenv("AZURE_CLIENT_CERTIFICATE_PATH")))
+
+
+def interactive() -> bool:
+    """Can we show a device code to a person? Not under cron, CI or KQ_NO_PROMPT."""
+    if os.getenv("KQ_NO_PROMPT"):
+        return False
+    try:
+        return sys.stdin.isatty() and sys.stderr.isatty()
+    except (AttributeError, ValueError):
+        return False
 
 
 def get_persistent_cache():
@@ -51,23 +73,22 @@ def _save_auth_record(record):
 def get_credential(use_device_code=False, quiet=False):
     """
     Get Azure credential in priority order:
-    1. Service Principal (for automation)
+    1. Service principal from the environment (scheduled jobs, CI): AZURE_CLIENT_ID,
+       AZURE_TENANT_ID and AZURE_CLIENT_SECRET or AZURE_CLIENT_CERTIFICATE_PATH
     2. Azure CLI (for users who ran 'az login')
     3. Device code with cached auth record (for WSL/headless)
-    """
-    # 1. Service Principal (automation)
-    client_id = os.getenv("AZURE_CLIENT_ID")
-    client_secret = os.getenv("AZURE_CLIENT_SECRET")
-    tenant_id = os.getenv("AZURE_TENANT_ID")
 
-    if all([client_id, client_secret, tenant_id]):
+    With no saved login and nobody at a terminal, raises AuthRequired instead of
+    waiting for a device code no one will see.
+    """
+    # 1. Service principal (automation)
+    if service_principal_configured():
         if not quiet:
             print("Using service principal authentication", file=sys.stderr)
-        return ClientSecretCredential(tenant_id, client_id, client_secret)
+        return EnvironmentCredential()
 
     # 2. Azure CLI (skip entirely if az not on PATH)
     if not use_device_code:
-        import shutil
         if shutil.which("az"):
             try:
                 cred = AzureCliCredential()
@@ -92,6 +113,13 @@ def get_credential(use_device_code=False, quiet=False):
             disable_automatic_authentication=True,
         )
     else:
+        if not interactive():
+            raise AuthRequired(
+                "No saved login and no terminal for a device code. Run `kq auth login` once, "
+                "or set AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_CLIENT_SECRET "
+                "(or AZURE_CLIENT_CERTIFICATE_PATH) for a service principal."
+            )
+
         # No auth record — need interactive device code flow
         def prompt_callback(url, code, expires_on):
             print(f"\n  To sign in, open: {url}")
@@ -151,7 +179,9 @@ def status(cluster_url: str = None):
         print(f"Cluster: {cluster_url}")
 
     auth_record = _load_auth_record()
-    if auth_record:
+    if service_principal_configured():
+        print(f"Login: service principal {os.getenv('AZURE_CLIENT_ID')} (from environment)")
+    elif auth_record:
         print(f"Auth record: {AUTH_RECORD_PATH}")
         print(f"  Username: {auth_record.username}")
     else:
@@ -163,6 +193,9 @@ def status(cluster_url: str = None):
         credential.get_token(KUSTO_SCOPE)
         print("Status: Authenticated (token valid)")
         return True
-    except Exception:
-        print("Status: Token expired. Run: kq auth login")
+    except Exception as e:
+        if service_principal_configured():
+            print(f"Status: service principal login failed: {e}")
+        else:
+            print("Status: Token expired. Run: kq auth login")
         return False
