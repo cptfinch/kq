@@ -59,3 +59,27 @@ def test_query_paths_priority_order(tmp_path, monkeypatch):
     assert paths[0] == local
     assert paths[-1] == bundled
     assert user in paths
+
+
+def test_env_overrides_config_file(monkeypatch):
+    monkeypatch.setenv("KQ_CLUSTER", "https://env.kusto.windows.net")
+    monkeypatch.setenv("KQ_DATABASE", "envdb")
+    c = Config()
+    c._config = {"default_cluster": "https://file.kusto.windows.net", "default_database": "filedb"}
+    assert c.default_cluster == "https://env.kusto.windows.net"
+    assert c.default_database == "envdb"
+
+
+def test_env_cluster_can_name_a_configured_cluster(monkeypatch):
+    monkeypatch.setenv("KQ_CLUSTER", "dev")
+    monkeypatch.delenv("KQ_DATABASE", raising=False)
+    c = Config()
+    c._config = {
+        "default_cluster": "prod",
+        "clusters": {
+            "prod": {"url": "https://prod.kusto.windows.net", "database": "pdb"},
+            "dev": {"url": "https://dev.kusto.windows.net", "database": "ddb"},
+        },
+    }
+    assert c.default_cluster == "https://dev.kusto.windows.net"
+    assert c.default_database == "ddb"

@@ -52,19 +52,26 @@ class Config:
         with open(CONFIG_FILE, "w") as f:
             yaml.dump(self._config, f, default_flow_style=False)
 
+    def _cluster_name(self) -> str | None:
+        """KQ_CLUSTER from the environment wins over the config file."""
+        return os.environ.get("KQ_CLUSTER") or self._config.get("default_cluster")
+
     @property
     def default_cluster(self) -> str | None:
-        """Get default cluster URL."""
-        name = self._config.get("default_cluster")
+        """Get default cluster URL (env KQ_CLUSTER, then config file)."""
+        name = self._cluster_name()
         if name and name in self.clusters:
             return self.clusters[name].get("url")
         return name  # Might be a direct URL
 
     @property
     def default_database(self) -> str | None:
-        """Get default database."""
-        name = self._config.get("default_cluster")
-        if name and name in self.clusters:
+        """Get default database (env KQ_DATABASE, then named cluster, then config file)."""
+        env_db = os.environ.get("KQ_DATABASE")
+        if env_db:
+            return env_db
+        name = self._cluster_name()
+        if name and name in self.clusters and self.clusters[name].get("database"):
             return self.clusters[name].get("database")
         return self._config.get("default_database")
 

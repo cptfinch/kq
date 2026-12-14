@@ -62,6 +62,14 @@ clusters:
     database: devdb
 ```
 
+Environment variables override the file, so a shell, container or CI job can
+point `kq` somewhere else without editing it (flags still win over both):
+
+```bash
+export KQ_CLUSTER=prod                  # a URL, or a named cluster from the config
+export KQ_DATABASE=proddb
+```
+
 Configure via CLI:
 
 ```bash

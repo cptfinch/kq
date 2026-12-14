@@ -7,6 +7,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- `KQ_CLUSTER` and `KQ_DATABASE` environment variables override the
+  config file's default cluster and database. `KQ_CLUSTER` takes a URL or a
+  named cluster from the config. The `--cluster`/`--database` flags still win.
 - Python 3.14 and 3.15 are tested in CI and listed as supported.
 
 ## [1.1.0] - 2026-11-27
